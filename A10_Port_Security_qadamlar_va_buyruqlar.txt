@@ -1,0 +1,140 @@
+10-AMALIY (A10) — Cisco Packet Tracerda Port Security sozlash
+Fayl: 2-kurs Kompyuter tarmoqlari 10-Amaliy Cisco.pkt
+=====================================================================
+
+TOPOLOGIYA
+  MARKAZ-R1 (Cisco 2911)  G0/0  <->  SW1 (Cisco 2960) G0/1
+  PC0          FastEthernet0 <->  SW1 Fa0/1
+  PC1          FastEthernet0 <->  SW1 Fa0/2
+  Server0      FastEthernet0 <->  SW1 Fa0/3
+  Begona (Laptop-PT)          — faqat test uchun ulanadi
+  Kabel: Copper Straight-Through
+
+IP MANZILLAR (niqob 255.255.255.0, shlyuz 192.168.10.1)
+  MARKAZ-R1 G0/0  192.168.10.1     uplink, port security yo'q
+  PC0             192.168.10.11    Fa0/1  sticky, max 1, shutdown
+  PC1             192.168.10.12    Fa0/2  sticky, max 1, restrict
+  Server0         192.168.10.100   Fa0/3  sticky, max 1, shutdown
+  Begona          192.168.10.50    test uchun
+  Bo'sh portlar   Fa0/4-24, G0/2   shutdown
+
+---------------------------------------------------------------------
+1-2-TOPSHIRIQ. Router
+---------------------------------------------------------------------
+enable
+configure terminal
+hostname MARKAZ-R1
+interface gigabitEthernet 0/0
+ip address 192.168.10.1 255.255.255.0
+no shutdown
+end
+copy running-config startup-config
+
+PC larda: Desktop -> IP Configuration -> IP, niqob, shlyuz.
+Har bir qurilmadan:  ping 192.168.10.1
+
+---------------------------------------------------------------------
+3-TOPSHIRIQ. MAC jadvali (Port Security'dan OLDIN)
+---------------------------------------------------------------------
+enable
+configure terminal
+hostname SW1
+end
+show mac address-table
+(MAC larni PC -> Config -> FastEthernet0 dagi MAC bilan solishtiring)
+
+---------------------------------------------------------------------
+4-5-TOPSHIRIQ. Port Security, buzilish rejimi, bo'sh portlar
+---------------------------------------------------------------------
+configure terminal
+interface range fastEthernet 0/1 - 3
+switchport mode access
+switchport port-security
+switchport port-security maximum 1
+switchport port-security mac-address sticky
+exit
+interface fastEthernet 0/2
+switchport port-security violation restrict
+exit
+interface range fastEthernet 0/4 - 24
+shutdown
+exit
+interface gigabitEthernet 0/2
+shutdown
+end
+
+---------------------------------------------------------------------
+6-TOPSHIRIQ. Sticky MAC o'rgatish
+---------------------------------------------------------------------
+PC0, PC1, Server0 dan:  ping 192.168.10.1
+SW1:
+show port-security address
+show running-config        (switchport port-security mac-address sticky ... qatorlari)
+copy running-config startup-config
+
+---------------------------------------------------------------------
+7-TOPSHIRIQ. Begona qurilma testi
+---------------------------------------------------------------------
+a) PC0 kabelini Fa0/1 dan uzing, Begona -> Fa0/1, Begona'dan ping 192.168.10.1
+   Kutilgan: ping ishlamaydi, %PM-4-ERR_DISABLE: psecure-violation ..., port qizil
+   show port-security interface fastEthernet 0/1   -> Secure-shutdown, Violation Count: 1
+   show interfaces fastEthernet 0/1                -> down (err-disabled)
+b) Begona -> Fa0/2 (PC1 o'rniga), ping 192.168.10.1
+   Kutilgan: ping ishlamaydi, port yoqiq qoladi
+   show port-security interface fastEthernet 0/2   -> Secure-up, Violation Count > 0
+
+---------------------------------------------------------------------
+8-TOPSHIRIQ. Portni tiklash
+---------------------------------------------------------------------
+Begona'ni uzing, PC0 -> Fa0/1, PC1 -> Fa0/2
+configure terminal
+interface fastEthernet 0/1
+shutdown
+no shutdown
+end
+PC0 dan: ping 192.168.10.1  -> muvaffaqiyatli
+copy running-config startup-config
+
+Tekshiruv buyruqlari:
+show mac address-table
+show port-security
+show port-security address
+show port-security interface fastEthernet 0/1
+show interfaces fastEthernet 0/1
+show interfaces status
+
+---------------------------------------------------------------------
+17. MUSTAQIL TOPSHIRIQ (ixtiyoriy)
+---------------------------------------------------------------------
+! Fa0/4: hub orqali 2 ta PC, maximum 2
+configure terminal
+interface fastEthernet 0/4
+switchport mode access
+switchport port-security
+switchport port-security maximum 2
+switchport port-security mac-address sticky
+no shutdown
+exit
+! Fa0/3: server uchun statik MAC (sticky o'rniga)
+interface fastEthernet 0/3
+no switchport port-security mac-address sticky
+switchport port-security mac-address <SERVER-MAC>
+exit
+! Fa0/2: protect (restrict bilan solishtirish)
+interface fastEthernet 0/2
+switchport port-security violation protect
+end
+show port-security
+(protect: begona kadr tashlanadi, Violation Count oshmaydi;
+ restrict: tashlanadi, Violation Count oshadi)
+
+---------------------------------------------------------------------
+7 TA MAJBURIY SKRINSHOT
+---------------------------------------------------------------------
+1. To'liq topologiya
+2. Port Security'dan oldin show mac address-table
+3. running-config dagi sticky MAC qatorlari
+4. Begona -> Fa0/1: err-disable xabari va qizil port
+5. show port-security interface fastEthernet 0/1
+6. Fa0/2 restrict natijasi (Violation Count)
+7. Tiklangandan keyin muvaffaqiyatli ping
